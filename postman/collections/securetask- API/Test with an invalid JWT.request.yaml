@@ -1,0 +1,6 @@
+$kind: http-request
+url: http://localhost:8080/api/test/profile
+method: GET
+headers:
+  Authorization: "{{bearer_token_0hiw}}"
+order: 5000

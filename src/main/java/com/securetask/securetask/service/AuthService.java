@@ -10,6 +10,8 @@ import com.securetask.securetask.entity.User;
 
 import com.securetask.securetask.enums.RoleName;
 
+import com.securetask.securetask.exception.EmailAlreadyExistsException;
+import com.securetask.securetask.exception.UsernameAlreadyExistsException;
 import com.securetask.securetask.repository.RoleRepository;
 import com.securetask.securetask.repository.UserRepository;
 
@@ -51,11 +53,15 @@ public class AuthService {
     public String register(RegisterRequest request) {
 
         if (userRepository.existsByEmail(request.email())) {
-            throw new RuntimeException("Email already registered");
+            throw new EmailAlreadyExistsException(
+                    "Email already registered"
+            );
         }
 
         if (userRepository.existsByUsername(request.username())) {
-            throw new RuntimeException("Username already taken");
+            throw new UsernameAlreadyExistsException(
+                    "Username already taken"
+            );
         }
 
         Role userRole = roleRepository.findByName(RoleName.ROLE_USER)

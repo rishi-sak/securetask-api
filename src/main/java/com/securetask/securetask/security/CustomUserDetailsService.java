@@ -3,6 +3,7 @@ package com.securetask.securetask.security;
 import com.securetask.securetask.entity.User;
 import com.securetask.securetask.repository.UserRepository;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.security.core.userdetails.*;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Service;
@@ -19,7 +20,7 @@ public class CustomUserDetailsService implements UserDetailsService {
     }
 
     @Override
-    public UserDetails loadUserByUsername(String email)
+    public UserDetails loadUserByUsername(@NonNull String email)
             throws UsernameNotFoundException {
 
         User user = userRepository.findByEmail(email)
