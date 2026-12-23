@@ -76,6 +76,14 @@ public class GlobalExceptionHandler {
         );
     }
 
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleResourceNotFound(
+            ResourceNotFoundException ex) {
+
+        return buildResponse(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
+
     // Common response builder
     private ResponseEntity<Map<String, Object>> buildResponse(
             HttpStatus status, String message) {
