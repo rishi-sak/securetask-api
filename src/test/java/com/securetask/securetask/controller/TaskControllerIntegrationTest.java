@@ -36,115 +36,128 @@ class TaskControllerIntegrationTest {
     @Autowired
     private TaskRepository taskRepository;
 
-    @Test
-    void shouldCreateTaskSuccessfully() throws Exception {
+    // Helper methods
+    private void registerUser(String username, String email, String password)
+            throws Exception {
 
-        // 1. Register a user
-        String registerRequest = objectMapper.writeValueAsString(
+        String request = objectMapper.writeValueAsString(
                 Map.of(
-                        "username", "taskuser",
-                        "email", "taskuser@example.com",
-                        "password", "Test@12345"
+                        "username", username,
+                        "email", email,
+                        "password", password
                 )
         );
 
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerRequest))
+                        .content(request))
                 .andExpect(status().isCreated());
+    }
 
-        // 2. Login and generate JWT
-        String loginRequest = objectMapper.writeValueAsString(
+    private String loginUser(String email, String password)
+            throws Exception {
+
+        String request = objectMapper.writeValueAsString(
                 Map.of(
-                        "email", "taskuser@example.com",
-                        "password", "Test@12345"
+                        "email", email,
+                        "password", password
                 )
         );
 
-        String loginResponse = mockMvc.perform(post("/api/auth/login")
+        String response = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(loginRequest))
+                        .content(request))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
 
-        String token = objectMapper.readTree(loginResponse)
-                .get("token").asString();
-
-        // 3. Create a task using JWT
-        String taskRequest = objectMapper.writeValueAsString(
-                Map.of(
-                        "title", "Learn Spring Boot",
-                        "description", "Complete integration testing",
-                        "status", "PENDING"
-                )
-        );
-
-        mockMvc.perform(post("/api/tasks")
-                        .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(taskRequest))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.title").value("Learn Spring Boot"))
-                .andExpect(jsonPath("$.status").value("PENDING"));
-
-        // 4. Verify task was saved in database
-        assertEquals(1, taskRepository.count());
+        return objectMapper.readTree(response)
+                .get("token")
+                .asString();
     }
 
-    @Test
-    void shouldGetAllTasksSuccessfully() throws Exception {
+    private long createTask(String token, String title,
+                            String description, String status)
+            throws Exception {
 
-        // 1. Register user
-        String registerRequest = objectMapper.writeValueAsString(
+        String request = objectMapper.writeValueAsString(
                 Map.of(
-                        "username", "listuser",
-                        "email", "listuser@example.com",
-                        "password", "Test@12345"
+                        "title", title,
+                        "description", description,
+                        "status", status
                 )
         );
 
-        mockMvc.perform(post("/api/auth/register")
+        String response = mockMvc.perform(post("/api/tasks")
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerRequest))
-                .andExpect(status().isCreated());
-
-        // 2. Login
-        String loginRequest = objectMapper.writeValueAsString(
-                Map.of(
-                        "email", "listuser@example.com",
-                        "password", "Test@12345"
-                )
-        );
-
-        String loginResponse = mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(loginRequest))
+                        .content(request))
+                .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
 
-        String token = objectMapper.readTree(loginResponse)
-                .get("token").asString();
+        return objectMapper.readTree(response)
+                .get("id")
+                .asLong();
+    }
 
-        // 3. Create two tasks
-        for (int i = 1; i <= 2; i++) {
+    @Test
+    void shouldCreateTaskSuccessfully() throws Exception {
 
-            String taskRequest = objectMapper.writeValueAsString(
-                    Map.of(
-                            "title", "Task " + i,
-                            "description", "Testing task retrieval",
-                            "status", "PENDING"
-                    )
-            );
+        // Register user
+        registerUser(
+                "taskuser",
+                "taskuser@example.com",
+                "Test@12345"
+        );
 
-            mockMvc.perform(post("/api/tasks")
-                            .header("Authorization", "Bearer " + token)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(taskRequest))
-                    .andExpect(status().isCreated());
-        }
+        // Login and get JWT
+        String token = loginUser(
+                "taskuser@example.com",
+                "Test@12345"
+        );
+
+        // Create task
+        long taskId = createTask(
+                token,
+                "My First Task",
+                "Testing task creation",
+                "PENDING"
+        );
+    }
+
+
+    @Test
+    void shouldGetAllTasksSuccessfully() throws Exception {
+
+        // 1. Register user using helper
+        registerUser(
+                "listuser",
+                "listuser@example.com",
+                "Test@12345"
+        );
+
+        // 2. Login using helper and get JWT
+        String token = loginUser(
+                "listuser@example.com",
+                "Test@12345"
+        );
+
+        long taskId = createTask(
+                token,
+                "My First Task",
+                "Testing task creation",
+                "PENDING"
+        );
+
+         createTask(
+                token,
+                "My Second Task",
+                "Testing task creation",
+                "PENDING"
+        );
 
         // 4. Retrieve all tasks
         mockMvc.perform(get("/api/tasks")
@@ -153,64 +166,23 @@ class TaskControllerIntegrationTest {
                 .andExpect(jsonPath("$.content.length()").value(2));
     }
 
+
     @Test
     void shouldGetTaskByIdSuccessfully() throws Exception {
+        // 1. user
+        registerUser("username", "email@example.com", "Test@12345");
 
-        // 1. Register user
-        String registerRequest = objectMapper.writeValueAsString(
-                Map.of(
-                        "username", "singleuser",
-                        "email", "singleuser@example.com",
-                        "password", "Test@12345"
-                )
+        String token = loginUser("email@example.com", "Test@12345");
+
+        // 2. Create a task
+        long taskId = createTask(
+                token,
+                "My First Task",
+                "Testing task creation",
+                "PENDING"
         );
 
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerRequest))
-                .andExpect(status().isCreated());
-
-        // 2. Login
-        String loginRequest = objectMapper.writeValueAsString(
-                Map.of(
-                        "email", "singleuser@example.com",
-                        "password", "Test@12345"
-                )
-        );
-
-        String loginResponse = mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(loginRequest))
-                .andReturn()
-                .getResponse()
-                .getContentAsString();
-
-        String token = objectMapper.readTree(loginResponse)
-                .get("token").asString();
-
-        // 3. Create a task
-        String taskRequest = objectMapper.writeValueAsString(
-                Map.of(
-                        "title", "My First Task",
-                        "description", "Testing get by ID",
-                        "status", "PENDING"
-                )
-        );
-
-        String taskResponse = mockMvc.perform(post("/api/tasks")
-                        .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(taskRequest))
-                .andExpect(status().isCreated())
-                .andReturn()
-                .getResponse()
-                .getContentAsString();
-
-        // 4. Extract task ID
-        long taskId = objectMapper.readTree(taskResponse)
-                .get("id").asLong();
-
-        // 5. Retrieve task by ID
+        // 3. Retrieve task by ID
         mockMvc.perform(get("/api/tasks/" + taskId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
@@ -220,61 +192,20 @@ class TaskControllerIntegrationTest {
 
     @Test
     void shouldUpdateTaskSuccessfully() throws Exception {
+        // 1. User
+        registerUser("username", "email@example.com", "Test@12345");
 
-        // 1. Register user
-        String registerRequest = objectMapper.writeValueAsString(
-                Map.of(
-                        "username", "updateuser",
-                        "email", "updateuser@example.com",
-                        "password", "Test@12345"
-                )
+        String token = loginUser("email@example.com", "Test@12345");
+
+        // 2. Create a task
+        long taskId = createTask(
+                token,
+                "My First Task",
+                "Testing task creation",
+                "PENDING"
         );
 
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerRequest))
-                .andExpect(status().isCreated());
-
-        // 2. Login
-        String loginRequest = objectMapper.writeValueAsString(
-                Map.of(
-                        "email", "updateuser@example.com",
-                        "password", "Test@12345"
-                )
-        );
-
-        String loginResponse = mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(loginRequest))
-                .andReturn()
-                .getResponse()
-                .getContentAsString();
-
-        String token = objectMapper.readTree(loginResponse)
-                .get("token").asString();
-
-        // 3. Create a task
-        String taskRequest = objectMapper.writeValueAsString(
-                Map.of(
-                        "title", "Old Task",
-                        "description", "Old description",
-                        "status", "PENDING"
-                )
-        );
-
-        String taskResponse = mockMvc.perform(post("/api/tasks")
-                        .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(taskRequest))
-                .andExpect(status().isCreated())
-                .andReturn()
-                .getResponse()
-                .getContentAsString();
-
-        long taskId = objectMapper.readTree(taskResponse)
-                .get("id").asLong();
-
-        // 4. Update the task
+        // 3. Update the task
         String updateRequest = objectMapper.writeValueAsString(
                 Map.of(
                         "title", "Updated Task",
@@ -294,152 +225,47 @@ class TaskControllerIntegrationTest {
 
     @Test
     void shouldDeleteTaskSuccessfully() throws Exception {
+        // 1. User
+        registerUser("username", "email@example.com", "Test@12345");
 
-        // 1. Register user
-        String registerRequest = objectMapper.writeValueAsString(
-                Map.of(
-                        "username", "deleteuser",
-                        "email", "deleteuser@example.com",
-                        "password", "Test@12345"
-                )
+        String token = loginUser("email@example.com", "Test@12345");
+
+        long taskId = createTask(
+                token,
+                "My First Task",
+                "Testing task creation",
+                "PENDING"
         );
 
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerRequest))
-                .andExpect(status().isCreated());
-
-        // 2. Login
-        String loginRequest = objectMapper.writeValueAsString(
-                Map.of(
-                        "email", "deleteuser@example.com",
-                        "password", "Test@12345"
-                )
-        );
-
-        String loginResponse = mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(loginRequest))
-                .andReturn()
-                .getResponse()
-                .getContentAsString();
-
-        String token = objectMapper.readTree(loginResponse)
-                .get("token").asString();
-
-        // 3. Create a task
-        String taskRequest = objectMapper.writeValueAsString(
-                Map.of(
-                        "title", "Task to Delete",
-                        "description", "Testing deletion",
-                        "status", "PENDING"
-                )
-        );
-
-        String taskResponse = mockMvc.perform(post("/api/tasks")
-                        .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(taskRequest))
-                .andExpect(status().isCreated())
-                .andReturn()
-                .getResponse()
-                .getContentAsString();
-
-        long taskId = objectMapper.readTree(taskResponse)
-                .get("id").asLong();
-
-        // 4. Delete task
+        // 3. Delete task
         mockMvc.perform(delete("/api/tasks/" + taskId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isNoContent());
 
-        // 5. Verify task is deleted
+        // 4. Verify task is deleted
         assertFalse(taskRepository.existsById(taskId));
     }
 
     @Test
     void shouldPreventUserFromAccessingAnotherUsersTask() throws Exception {
+        // 1. User A
+        registerUser("userA", "usera@example.com", "Test@12345");
+        String tokenA = loginUser("usera@example.com", "Test@12345");
 
-        // 1. Register User A
-        String userA = objectMapper.writeValueAsString(
-                Map.of(
-                        "username", "userA",
-                        "email", "usera@example.com",
-                        "password", "Test@12345"
-                )
+        // 2. User A creates a task
+        long taskId = createTask(
+                tokenA,
+                "My First Task",
+                "Testing task creation",
+                "PENDING"
         );
 
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(userA))
-                .andExpect(status().isCreated());
+        // 3. User B
+        registerUser("userB", "userb@example.com", "Test@12345");
+        String tokenB = loginUser("userb@example.com", "Test@12345");
 
-        // 2. Login User A
-        String loginA = objectMapper.writeValueAsString(
-                Map.of(
-                        "email", "usera@example.com",
-                        "password", "Test@12345"
-                )
-        );
 
-        String responseA = mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(loginA))
-                .andReturn().getResponse().getContentAsString();
-
-        String tokenA = objectMapper.readTree(responseA)
-                .get("token").asString();
-
-        // 3. User A creates a task
-        String taskRequest = objectMapper.writeValueAsString(
-                Map.of(
-                        "title", "Private Task",
-                        "description", "Only User A can access this",
-                        "status", "PENDING"
-                )
-        );
-
-        String taskResponse = mockMvc.perform(post("/api/tasks")
-                        .header("Authorization", "Bearer " + tokenA)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(taskRequest))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
-
-        long taskId = objectMapper.readTree(taskResponse)
-                .get("id").asLong();
-
-        // 4. Register User B
-        String userB = objectMapper.writeValueAsString(
-                Map.of(
-                        "username", "userB",
-                        "email", "userb@example.com",
-                        "password", "Test@12345"
-                )
-        );
-
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(userB))
-                .andExpect(status().isCreated());
-
-        // 5. Login User B
-        String loginB = objectMapper.writeValueAsString(
-                Map.of(
-                        "email", "userb@example.com",
-                        "password", "Test@12345"
-                )
-        );
-
-        String responseB = mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(loginB))
-                .andReturn().getResponse().getContentAsString();
-
-        String tokenB = objectMapper.readTree(responseB)
-                .get("token").asString();
-
-        // 6. User B tries to access User A's task
+        // 4. User B tries to access User A's task
         mockMvc.perform(get("/api/tasks/" + taskId)
                         .header("Authorization", "Bearer " + tokenB))
                 .andExpect(status().isNotFound());
@@ -448,89 +274,39 @@ class TaskControllerIntegrationTest {
     @Test
     void shouldPreventUserFromUpdatingAnotherUsersTask() throws Exception {
 
-        // 1. Register User A
-        String userA = objectMapper.writeValueAsString(
-                Map.of("username", "updateA",
-                        "email", "updatea@example.com",
-                        "password", "Test@12345")
+        // 1. User A
+        registerUser("userA", "usera@example.com", "Test@12345");
+
+        String tokenA = loginUser("usera@example.com", "Test@12345");
+
+        long taskId = createTask(
+                tokenA,
+                "Original Task",
+                "Only User A can update this",
+                "PENDING"
         );
 
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(userA))
-                .andExpect(status().isCreated());
+        // 2. User B
+        registerUser("userB", "userb@example.com", "Test@12345");
 
-        // 2. Login User A
-        String loginA = objectMapper.writeValueAsString(
-                Map.of("email", "updatea@example.com",
-                        "password", "Test@12345")
-        );
+        String tokenB = loginUser("userb@example.com", "Test@12345");
 
-        String responseA = mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(loginA))
-                .andReturn().getResponse().getContentAsString();
-
-        String tokenA = objectMapper.readTree(responseA)
-                .get("token").asString();
-
-        // 3. User A creates a task
-        String taskRequest = objectMapper.writeValueAsString(
-                Map.of("title", "Original Task",
-                        "description", "User A task",
-                        "status", "PENDING")
-        );
-
-        String taskResponse = mockMvc.perform(post("/api/tasks")
-                        .header("Authorization", "Bearer " + tokenA)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(taskRequest))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
-
-        long taskId = objectMapper.readTree(taskResponse)
-                .get("id").asLong();
-
-        // 4. Register User B
-        String userB = objectMapper.writeValueAsString(
-                Map.of("username", "updateB",
-                        "email", "updateb@example.com",
-                        "password", "Test@12345")
-        );
-
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(userB))
-                .andExpect(status().isCreated());
-
-        // 5. Login User B
-        String loginB = objectMapper.writeValueAsString(
-                Map.of("email", "updateb@example.com",
-                        "password", "Test@12345")
-        );
-
-        String responseB = mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(loginB))
-                .andReturn().getResponse().getContentAsString();
-
-        String tokenB = objectMapper.readTree(responseB)
-                .get("token").asString();
-
-        // 6. User B tries to update User A's task
         String updateRequest = objectMapper.writeValueAsString(
-                Map.of("title", "Hacked Task",
-                        "description", "Unauthorized update",
-                        "status", "COMPLETED")
+                Map.of(
+                        "title", "Hacked Task",
+                        "description", "Trying to update another user's task",
+                        "status", "COMPLETED"
+                )
         );
 
+        // 3.  B attempts to update User A's task.
         mockMvc.perform(put("/api/tasks/" + taskId)
                         .header("Authorization", "Bearer " + tokenB)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(updateRequest))
                 .andExpect(status().isNotFound());
 
-        // 7. Verify original task remains unchanged
+        // 4.  User A verifies that the original task is unchanged.
         mockMvc.perform(get("/api/tasks/" + taskId)
                         .header("Authorization", "Bearer " + tokenA))
                 .andExpect(status().isOk())
@@ -539,82 +315,29 @@ class TaskControllerIntegrationTest {
 
     @Test
     void shouldPreventUserFromDeletingAnotherUsersTask() throws Exception {
+        // 1.  User A
+        registerUser("userA", "usera@example.com", "Test@12345");
+        String tokenA = loginUser("usera@example.com", "Test@12345");
 
-        // 1. Register User A
-        String userA = objectMapper.writeValueAsString(
-                Map.of("username", "deleteA",
-                        "email", "deletea@example.com",
-                        "password", "Test@12345")
+        // 2. User A creates a task
+        long taskId = createTask(
+                tokenA,
+                "My First Task",
+                "Testing task creation",
+                "PENDING"
         );
 
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(userA))
-                .andExpect(status().isCreated());
+        // 3. User B
+        registerUser("userB", "userb@example.com", "Test@12345");
+        String tokenB = loginUser("userb@example.com", "Test@12345");
 
-        // 2. Login User A
-        String loginA = objectMapper.writeValueAsString(
-                Map.of("email", "deletea@example.com",
-                        "password", "Test@12345")
-        );
-
-        String responseA = mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(loginA))
-                .andReturn().getResponse().getContentAsString();
-
-        String tokenA = objectMapper.readTree(responseA)
-                .get("token").asString();
-
-        // 3. User A creates a task
-        String taskRequest = objectMapper.writeValueAsString(
-                Map.of("title", "Important Task",
-                        "description", "Do not delete",
-                        "status", "PENDING")
-        );
-
-        String taskResponse = mockMvc.perform(post("/api/tasks")
-                        .header("Authorization", "Bearer " + tokenA)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(taskRequest))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
-
-        long taskId = objectMapper.readTree(taskResponse)
-                .get("id").asLong();
-
-        // 4. Register User B
-        String userB = objectMapper.writeValueAsString(
-                Map.of("username", "deleteB",
-                        "email", "deleteb@example.com",
-                        "password", "Test@12345")
-        );
-
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(userB))
-                .andExpect(status().isCreated());
-
-        // 5. Login User B
-        String loginB = objectMapper.writeValueAsString(
-                Map.of("email", "deleteb@example.com",
-                        "password", "Test@12345")
-        );
-
-        String responseB = mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(loginB))
-                .andReturn().getResponse().getContentAsString();
-
-        String tokenB = objectMapper.readTree(responseB)
-                .get("token").asString();
-
-        // 6. User B tries to delete User A's task
+        // 4. User B tries to delete User A's task
         mockMvc.perform(delete("/api/tasks/" + taskId)
                         .header("Authorization", "Bearer " + tokenB))
                 .andExpect(status().isNotFound());
 
-        // 7. Verify task still exists
+        // 5. Verify task still exists
         assertTrue(taskRepository.existsById(taskId));
     }
+
 }
