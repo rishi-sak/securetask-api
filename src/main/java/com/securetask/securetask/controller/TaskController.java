@@ -8,11 +8,18 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.data.domain.Page;
+import com.securetask.securetask.enums.TaskStatus;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/tasks")
+@SecurityRequirement(name = "bearerAuth")
 public class TaskController {
 
     private final TaskService taskService;
@@ -35,11 +42,43 @@ public class TaskController {
 
     // Get All Tasks
     @GetMapping
-    public ResponseEntity<List<TaskResponse>> getAllTasks(
-            Authentication authentication) {
+    public ResponseEntity<Page<TaskResponse>> getAllTasks(
+            Authentication authentication,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "createdAt") String sortBy,
+            @RequestParam(defaultValue = "desc") String direction,
+            @RequestParam(required = false) TaskStatus status) {
+
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid page or size"
+            );
+        }
+
+        if (!List.of("createdAt", "title", "dueDate", "status", "id")
+                .contains(sortBy)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid sorting field"
+            );
+        }
+
+        if (!direction.equalsIgnoreCase("asc")
+                && !direction.equalsIgnoreCase("desc")) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid sorting direction"
+            );
+        }
 
         return ResponseEntity.ok(
-                taskService.getAllTasks(authentication.getName()));
+                taskService.getAllTasks(
+                        authentication.getName(),
+                        page, size, sortBy, direction, status
+                )
+        );
     }
 
     // Get Task By ID

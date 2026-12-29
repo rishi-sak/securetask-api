@@ -6,13 +6,19 @@ import com.securetask.securetask.entity.Task;
 import com.securetask.securetask.entity.User;
 import com.securetask.securetask.repository.TaskRepository;
 import com.securetask.securetask.repository.UserRepository;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Sort;
+import com.securetask.securetask.enums.TaskStatus;
+
 
 import com.securetask.securetask.exception.ResourceNotFoundException;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
+
 
 @Service
 public class TaskService {
@@ -65,14 +71,33 @@ public class TaskService {
 
     // Get All Tasks
     @Transactional(readOnly = true)
-    public List<TaskResponse> getAllTasks(String email) {
+    public Page<TaskResponse> getAllTasks(
+            String email,
+            int page,
+            int size,
+            String sortBy,
+            String direction,
+            TaskStatus status) {
 
         User user = getUser(email);
 
-        return taskRepository.findByUserId(user.getId())
-                .stream()
-                .map(this::mapToResponse)
-                .toList();
+        Sort sort = direction.equalsIgnoreCase("desc")
+                ? Sort.by(sortBy).descending()
+                : Sort.by(sortBy).ascending();
+
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        Page<Task> tasks;
+
+        if (status != null) {
+            tasks = taskRepository.findByUserIdAndStatus(
+                    user.getId(), status, pageable);
+        } else {
+            tasks = taskRepository.findByUserId(
+                    user.getId(), pageable);
+        }
+
+        return tasks.map(this::mapToResponse);
     }
 
     // Get Task By ID
