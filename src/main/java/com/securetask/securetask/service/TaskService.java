@@ -147,7 +147,7 @@ public class TaskService {
         Task task = taskRepository
                 .findByIdAndUserId(taskId, user.getId())
                 .orElseThrow(() ->
-                        new RuntimeException("Task not found"));
+                        new ResourceNotFoundException("Task not found"));
 
         taskRepository.delete(task);
     }

@@ -1,13 +1,15 @@
+
 package com.securetask.securetask;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 
 @SpringBootTest
-class SecuretaskApplicationTests {
+@ActiveProfiles("test")
+class SecureTaskApplicationTests {
 
 	@Test
 	void contextLoads() {
 	}
-
 }
