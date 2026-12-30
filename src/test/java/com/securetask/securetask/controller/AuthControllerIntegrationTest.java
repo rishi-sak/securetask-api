@@ -258,5 +258,30 @@ class AuthControllerIntegrationTest {
                 .andExpect(status().isOk());
     }
 
+
+    @Test
+    void shouldRejectInvalidJwtToken() throws Exception {
+
+        mockMvc.perform(get("/api/test/profile")
+                        .header("Authorization", "Bearer invalid.jwt.token"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void shouldRejectMalformedAuthorizationHeader() throws Exception {
+
+        mockMvc.perform(get("/api/test/profile")
+                        .header("Authorization", "InvalidToken"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void shouldRejectEmptyBearerToken() throws Exception {
+
+        mockMvc.perform(get("/api/test/profile")
+                        .header("Authorization", "Bearer "))
+                .andExpect(status().isUnauthorized());
+    }
+
 }
 

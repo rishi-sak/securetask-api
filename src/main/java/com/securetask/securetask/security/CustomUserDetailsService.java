@@ -4,7 +4,9 @@ import com.securetask.securetask.entity.User;
 import com.securetask.securetask.repository.UserRepository;
 
 import org.jspecify.annotations.NonNull;
-import org.springframework.security.core.userdetails.*;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Service;
 

@@ -315,6 +315,7 @@ class TaskControllerIntegrationTest {
 
     @Test
     void shouldPreventUserFromDeletingAnotherUsersTask() throws Exception {
+
         // 1.  User A
         registerUser("userA", "usera@example.com", "Test@12345");
         String tokenA = loginUser("usera@example.com", "Test@12345");
@@ -338,6 +339,138 @@ class TaskControllerIntegrationTest {
 
         // 5. Verify task still exists
         assertTrue(taskRepository.existsById(taskId));
+    }
+
+
+    @Test
+    void shouldReturn404WhenTaskDoesNotExist() throws Exception {
+
+        registerUser("missinguser", "missing@example.com", "Test@12345");
+
+        String token = loginUser("missing@example.com", "Test@12345");
+
+        mockMvc.perform(get("/api/tasks/99999")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldReturn404WhenUpdatingNonExistingTask() throws Exception {
+
+        registerUser("updateuser", "update@example.com", "Test@12345");
+
+        String token = loginUser("update@example.com", "Test@12345");
+
+        String request = objectMapper.writeValueAsString(
+                Map.of(
+                        "title", "Updated Task",
+                        "description", "Testing missing task",
+                        "status", "COMPLETED"
+                )
+        );
+
+        mockMvc.perform(put("/api/tasks/99999")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldReturn404WhenDeletingNonExistingTask() throws Exception {
+
+        registerUser("deleteuser", "delete@example.com", "Test@12345");
+
+        String token = loginUser("delete@example.com", "Test@12345");
+
+        mockMvc.perform(delete("/api/tasks/99999")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldOnlyReturnTasksBelongingToAuthenticatedUser() throws Exception {
+
+        // Register and authenticate User A
+        registerUser("userA", "usera@example.com", "Test@12345");
+
+        String tokenA = loginUser("usera@example.com", "Test@12345");
+
+        createTask(tokenA, "User A Task", "Private task A", "PENDING");
+
+        // Register and authenticate User B
+        registerUser("userB", "userb@example.com", "Test@12345");
+
+        String tokenB = loginUser("userb@example.com", "Test@12345");
+
+        createTask(tokenB, "User B Task", "Private task B", "PENDING");
+
+        // User A requests their task list
+        mockMvc.perform(get("/api/tasks")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].title").value("User A Task"));
+    }
+
+    @Test
+    void shouldRejectTaskWithBlankTitle() throws Exception {
+
+        registerUser("validationuser", "validation@example.com", "Test@12345");
+
+        String token = loginUser("validation@example.com", "Test@12345");
+
+        String request = objectMapper.writeValueAsString(
+                Map.of(
+                        "title", " ",
+                        "description", "Valid description",
+                        "status", "PENDING"
+                )
+        );
+
+        mockMvc.perform(post("/api/tasks")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void shouldRejectTaskWithTitleExceeding100Characters() throws Exception {
+
+        registerUser("longtitleuser", "longtitle@example.com", "Test@12345");
+
+        String token = loginUser("longtitle@example.com", "Test@12345");
+
+        String longTitle = "A".repeat(101);
+
+        String request = objectMapper.writeValueAsString(
+                Map.of(
+                        "title", longTitle,
+                        "description", "Valid description",
+                        "status", "PENDING"
+                )
+        );
+
+        mockMvc.perform(post("/api/tasks")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void shouldRejectZeroPageSize() throws Exception {
+
+        registerUser("pageuser", "page@example.com", "Test@12345");
+
+        String token = loginUser("page@example.com", "Test@12345");
+
+        mockMvc.perform(get("/api/tasks")
+                        .param("page", "0")
+                        .param("size", "0")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest());
     }
 
 }
