@@ -4,17 +4,16 @@ import com.securetask.securetask.dto.task.TaskRequest;
 import com.securetask.securetask.dto.task.TaskResponse;
 import com.securetask.securetask.entity.Task;
 import com.securetask.securetask.entity.User;
+import com.securetask.securetask.metrics.TaskMetrics;
 import com.securetask.securetask.repository.TaskRepository;
 import com.securetask.securetask.repository.UserRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Sort;
 import com.securetask.securetask.enums.TaskStatus;
-
-
 import com.securetask.securetask.exception.ResourceNotFoundException;
-
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,11 +24,15 @@ public class TaskService {
 
     private final TaskRepository taskRepository;
     private final UserRepository userRepository;
+    private final MeterRegistry meterRegistry;
+    private final TaskMetrics taskMetrics;
 
     public TaskService(TaskRepository taskRepository,
-                       UserRepository userRepository) {
+                       UserRepository userRepository, MeterRegistry meterRegistry, TaskMetrics taskMetrics) {
         this.taskRepository = taskRepository;
         this.userRepository = userRepository;
+        this.meterRegistry = meterRegistry;
+        this.taskMetrics = taskMetrics;
     }
 
     private User getUser(String email) {
@@ -49,24 +52,46 @@ public class TaskService {
         );
     }
 
+    //Reusable method
+    private void updatePendingTasksGauge() {
+
+        long pendingCount = taskRepository.countByStatus(
+                TaskStatus.PENDING
+        );
+
+        taskMetrics.setPendingTasks(pendingCount);
+    }
+
     // Create Task
     @Transactional
     public TaskResponse createTask(String email, TaskRequest request) {
 
-        User user = getUser(email);
+        return meterRegistry.timer("securetask.tasks.creation.time")
+                .record(() -> {
 
-        Task task = new Task();
-        task.setTitle(request.title());
-        task.setDescription(request.description());
+                    User user = getUser(email);
 
-        if (request.status() != null) {
-            task.setStatus(request.status());
-        }
+                    Task task = new Task();
+                    task.setTitle(request.title());
+                    task.setDescription(request.description());
 
-        task.setDueDate(request.dueDate());
-        task.setUser(user);
+                    if (request.status() != null) {
+                        task.setStatus(request.status());
+                    }
 
-        return mapToResponse(taskRepository.save(task));
+                    task.setDueDate(request.dueDate());
+                    task.setUser(user);
+
+                    // Save task
+                    Task savedTask = taskRepository.save(task);
+
+                    // Increment total tasks created counter
+                    meterRegistry.counter("securetask.tasks.created").increment();
+
+                    // Update pending tasks Gauge
+                    updatePendingTasksGauge();
+                    return mapToResponse(savedTask);
+                });
     }
 
     // Get All Tasks
@@ -135,7 +160,13 @@ public class TaskService {
             task.setStatus(request.status());
         }
 
-        return mapToResponse(taskRepository.save(task));
+        // Save updated task
+        Task updatedTask = taskRepository.save(task);
+
+        // Refresh pending tasks Gauge
+        updatePendingTasksGauge();
+
+        return mapToResponse(updatedTask);
     }
 
     // Delete Task
@@ -150,5 +181,8 @@ public class TaskService {
                         new ResourceNotFoundException("Task not found"));
 
         taskRepository.delete(task);
+
+        // Refresh pending tasks Gauge
+        updatePendingTasksGauge();
     }
 }

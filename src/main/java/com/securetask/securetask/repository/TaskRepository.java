@@ -19,4 +19,8 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
             TaskStatus status,
             Pageable pageable
     );
+
+    long countByStatusAndUserId(TaskStatus status, Long userId);
+
+    long countByStatus(TaskStatus status);
 }
